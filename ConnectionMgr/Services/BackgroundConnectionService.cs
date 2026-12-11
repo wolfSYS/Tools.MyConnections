@@ -18,6 +18,7 @@ namespace ConnectionMgr.Services
 		private readonly object _lock = new();
 		private List<NetworkConnectionInfo> _currentConnections = new();
 		private int _started;
+		private CancellationTokenSource? _resolveCts;
 
 		public BackgroundConnectionService(
 			ILogger<BackgroundConnectionService> logger,
@@ -40,13 +41,34 @@ namespace ConnectionMgr.Services
 			{
 				try
 				{
-					var connections = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections(), linkedCts.Token);
+					// Cancel the previous DNS resolution so tasks don't pile up.
+					_resolveCts?.Cancel();
+					_resolveCts = new CancellationTokenSource();
+					var resolveToken = _resolveCts.Token;
+
+					// Stream connections one by one so the UI can render while the
+					// collection is still being filled (no DNS in this path).
+					var batch = new List<NetworkConnectionInfo>();
+					await foreach (var conn in ConnectionCollector.StreamOutgoingConnections(linkedCts.Token))
+					{
+						batch.Add(conn);
+						OnConnectionAdded?.Invoke(this, conn);
+					}
+
 					lock (_lock)
 					{
-						_currentConnections = connections;
+						_currentConnections = batch;
 					}
-					// Notify UI to update
-					OnConnectionsUpdated?.Invoke(this, connections);
+
+					// Signal the end of the batch so consumers can clean up stale items.
+					OnCollectionCompleted?.Invoke(this, batch);
+
+					// Resolve host names fire-and-forget in the background so the 15 s loop
+					// never blocks on DNS. The 5-minute cache prevents repeated lookups.
+					_ = ConnectionCollector.ResolveHostNamesAsync(
+						batch,
+						(conn, name) => OnHostNameResolved?.Invoke(this, (conn, name)),
+						resolveToken);
 				}
 				catch (OperationCanceledException)
 				{
@@ -72,10 +94,18 @@ namespace ConnectionMgr.Services
 		public Task StopAsync(CancellationToken stoppingToken)
 		{
 			_cts.Cancel();
+			_resolveCts?.Cancel();
 			return Task.CompletedTask;
 		}
 
-		public event EventHandler<List<NetworkConnectionInfo>> OnConnectionsUpdated;
+		/// <summary>Raised for every connection as soon as it has been collected.</summary>
+		public event EventHandler<NetworkConnectionInfo> OnConnectionAdded;
+
+		/// <summary>Raised once per poll with the complete batch (for diff/cleanup).</summary>
+		public event EventHandler<List<NetworkConnectionInfo>> OnCollectionCompleted;
+
+		/// <summary>Raised per connection once its host name has been resolved (background thread).</summary>
+		public event EventHandler<(NetworkConnectionInfo Connection, string HostName)> OnHostNameResolved;
 
 		public List<NetworkConnectionInfo> GetCurrentConnections()
 		{

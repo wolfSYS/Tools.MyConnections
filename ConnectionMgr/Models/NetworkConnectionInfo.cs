@@ -1,11 +1,17 @@
-﻿using System.Diagnostics.Eventing.Reader;
+using System.ComponentModel;
+using System.Diagnostics.Eventing.Reader;
 using System.Net;
+using System.Runtime.CompilerServices;
 using ConnectionMgr.ExtensionMethods;
 
 namespace ConnectionMgr.Models
 {
-	public class NetworkConnectionInfo
+	public class NetworkConnectionInfo : INotifyPropertyChanged
 	{
+		public event PropertyChangedEventHandler? PropertyChanged;
+
+		private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+			=> PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 		public IPAddress? LocalAddress
 		{
 			get; set;
@@ -62,22 +68,27 @@ namespace ConnectionMgr.Models
 
 		public string RemoteConnection
 		{
-			get
-			{
-				return RemoteHostName + " : " + RemotePort ?? 
-					RemoteAddress?.ToString() + RemotePort;
-				//return RemoteAddress?.ToString() + " : " + RemotePort.ToString();
-			}
+			get => string.IsNullOrEmpty(RemoteHostName)
+				? (RemoteAddress?.ToString() ?? "") + RemotePort
+				: RemoteHostName + " : " + RemotePort;
 		}
 
 		// Pre-resolved by ConnectionCollector on a background thread so that UI bindings
-		// never trigger a blocking DNS lookup. Falls back to a (cached) lookup if unset.
+		// never trigger a blocking DNS lookup. Falls back to the IP address (never to a
+		// blocking lookup) until the hostname has been resolved.
 		private string? _remoteHostName;
 
 		public string RemoteHostName
 		{
-			get => _remoteHostName ?? (RemoteAddress?.GetHostName() ?? string.Empty);
-			set => _remoteHostName = value;
+			get => _remoteHostName ?? RemoteAddress?.ToString() ?? string.Empty;
+			set
+			{
+				if (_remoteHostName == value)
+					return;
+				_remoteHostName = value;
+				OnPropertyChanged(nameof(RemoteHostName));
+				OnPropertyChanged(nameof(RemoteConnection));
+			}
 		}
 
 		public string LocalConnection
