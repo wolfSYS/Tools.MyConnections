@@ -78,6 +78,9 @@ namespace ConnectionMgr.Models
 		// blocking lookup) until the hostname has been resolved.
 		private string? _remoteHostName;
 
+		/// <summary>True once a host name has actually been resolved (not just the IP fallback).</summary>
+		public bool HasResolvedHostName => _remoteHostName != null;
+
 		public string RemoteHostName
 		{
 			get => _remoteHostName ?? RemoteAddress?.ToString() ?? string.Empty;

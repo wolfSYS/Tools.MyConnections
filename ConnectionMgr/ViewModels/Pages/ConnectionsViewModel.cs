@@ -152,10 +152,13 @@ namespace ConnectionMgr.ViewModels.Pages
 			{
 				Application.Current.Dispatcher.BeginInvoke(() =>
 				{
-					// Only update if the item is still in the list (a newer collection
-					// may have replaced it already).
-					if (_connections.Contains(e.Connection))
-						e.Connection.RemoteHostName = e.HostName;   // Setter -> PropertyChanged -> UI
+					// The collector creates new objects on every poll, so the resolved
+					// object is usually NOT the one displayed in the list. Match by
+					// connection key instead of reference equality and update the item
+					// that is actually shown.
+					var existing = _connections.FirstOrDefault(c => ConnectionKey(c) == ConnectionKey(e.Connection));
+					if (existing != null)
+						existing.RemoteHostName = e.HostName;   // Setter -> PropertyChanged -> UI
 				});
 			}
 			catch (Exception ex)
@@ -191,7 +194,17 @@ namespace ConnectionMgr.ViewModels.Pages
 			foreach (var conn in newConnections)
 			{
 				if (!existingKeys.Contains(ConnectionKey(conn)))
+				{
 					_connections.Add(conn);
+				}
+				else
+				{
+					// The connection is already displayed (older object). Carry over an
+					// already-resolved host name so the new batch object stays consistent.
+					var existingItem = _connections.FirstOrDefault(c => ConnectionKey(c) == ConnectionKey(conn));
+					if (existingItem != null && existingItem.HasResolvedHostName)
+						conn.RemoteHostName = existingItem.RemoteHostName;
+				}
 			}
 		}
 
