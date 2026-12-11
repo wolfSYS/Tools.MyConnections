@@ -17,6 +17,7 @@ namespace ConnectionMgr.Services
 		private readonly CancellationTokenSource _cts = new();
 		private readonly object _lock = new();
 		private List<NetworkConnectionInfo> _currentConnections = new();
+		private int _started;
 
 		public BackgroundConnectionService(
 			ILogger<BackgroundConnectionService> logger,
@@ -28,25 +29,43 @@ namespace ConnectionMgr.Services
 
 		public async Task StartAsync(CancellationToken stoppingToken)
 		{
-			while (!stoppingToken.IsCancellationRequested)
+			// Guard against duplicate polling loops: the service is started once by the host,
+			// and callers must not spawn additional loops on top of it.
+			if (Interlocked.Exchange(ref _started, 1) == 1)
+				return;
+
+			using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, _cts.Token);
+
+			while (!linkedCts.Token.IsCancellationRequested)
 			{
 				try
 				{
-					var connections = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections(), stoppingToken);
+					var connections = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections(), linkedCts.Token);
 					lock (_lock)
 					{
 						_currentConnections = connections;
 					}
 					// Notify UI to update
-					OnConnectionsUpdated?.Invoke(this, _currentConnections);
+					OnConnectionsUpdated?.Invoke(this, connections);
+				}
+				catch (OperationCanceledException)
+				{
+					break;
 				}
 				catch (Exception ex)
 				{
 					_logger.LogError(ex, "Error in background connection service");
 				}
 
-				// Wait for 5 seconds before next refresh
-				await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
+				// Wait for 15 seconds before next refresh
+				try
+				{
+					await Task.Delay(TimeSpan.FromSeconds(15), linkedCts.Token);
+				}
+				catch (OperationCanceledException)
+				{
+					break;
+				}
 			}
 		}
 

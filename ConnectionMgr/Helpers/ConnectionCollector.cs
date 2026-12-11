@@ -5,6 +5,7 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using ConnectionMgr.ExtensionMethods;
 using ConnectionMgr.Models;
 using ConnectionMgr.Properties;
 
@@ -36,7 +37,35 @@ namespace ConnectionMgr.Helpers
 			if (Settings.Default.CaptureUDP6)
 				result.AddRange(GetUdpConnectionsVer6());
 
+			// Resolve host names here (on the calling – background – thread) so that the
+			// UI never has to perform a blocking DNS lookup while rendering the list.
+			ResolveHostNames(result);
+
 			return result.OrderBy(con => con.ProcessPath).ToList();
+		}
+
+		// Upper bound for a single reverse-DNS lookup. A slow/unreachable DNS server must
+		// not stall the whole refresh cycle.
+		private static readonly TimeSpan HostNameLookupTimeout = TimeSpan.FromSeconds(2);
+
+		private static void ResolveHostNames(List<NetworkConnectionInfo> connections)
+		{
+			Parallel.ForEach(
+				connections,
+				new ParallelOptions { MaxDegreeOfParallelism = 8 },
+				conn =>
+				{
+					try
+					{
+						var lookup = Task.Run(() => conn.RemoteAddress?.GetHostName() ?? string.Empty);
+						if (Task.WhenAny(lookup, Task.Delay(HostNameLookupTimeout)).Result == lookup)
+							conn.RemoteHostName = lookup.Result;
+					}
+					catch
+					{
+						// Leave RemoteHostName unset – the getter falls back to a cached lookup.
+					}
+				});
 		}
 
 		private static string GetProcessPath(int pid)

@@ -70,12 +70,14 @@ namespace ConnectionMgr.Models
 			}
 		}
 
+		// Pre-resolved by ConnectionCollector on a background thread so that UI bindings
+		// never trigger a blocking DNS lookup. Falls back to a (cached) lookup if unset.
+		private string? _remoteHostName;
+
 		public string RemoteHostName
 		{
-			get
-			{
-				return RemoteAddress?.GetHostName() ?? string.Empty;
-			}
+			get => _remoteHostName ?? (RemoteAddress?.GetHostName() ?? string.Empty);
+			set => _remoteHostName = value;
 		}
 
 		public string LocalConnection

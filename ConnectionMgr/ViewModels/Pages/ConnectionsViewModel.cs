@@ -73,9 +73,9 @@ namespace ConnectionMgr.ViewModels.Pages
 			CurrentSelection = null;
 			Connections.Clear();
 
-			// Unsubscribe & cancel background collector to prevent memory leaks
+			// Unsubscribe to prevent memory leaks. The background service is owned by the
+			// host and keeps running – it must not be stopped/started from the page.
 			_backgroundService.OnConnectionsUpdated -= BackgroundService_OnConnectionsUpdated;
-			_backgroundService.StopAsync(CancellationToken.None);
 			_isInitialized = false;
 
 			return Task.CompletedTask;
@@ -87,14 +87,10 @@ namespace ConnectionMgr.ViewModels.Pages
 			{
 				LoadInitialData();
 
-				if (_backgroundService is IHostedService hostedService)
-				{
-					// manually start the hosted service if it hasn't been started yet
-					hostedService.StartAsync(CancellationToken.None);
-				}
-
 				// Subscribe to event of background service
 				_backgroundService.OnConnectionsUpdated += BackgroundService_OnConnectionsUpdated;
+
+				_isInitialized = true;
 			}
 			return Task.CompletedTask;
 		}
@@ -536,28 +532,14 @@ namespace ConnectionMgr.ViewModels.Pages
 				Connections.Clear();
 
 				// Run the enumeration on a thread pool thread – the API is blocking
-				//var conns = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections());
-
-				var conns = ConnectionCollector.GetAllOutgoingConnections();
-
-				//await SetProgressAsync(true);
-				//foreach (var c in conns)
-				//	Connections.Add(c);
-
-				// Get fresh connection data
-				var newConnections = ConnectionCollector.GetAllOutgoingConnections();
+				// (process/module lookups and DNS resolution can take seconds).
+				var newConnections = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections());
 
 				// Update the collection (this should trigger UI updates if bound)
 				foreach (var conn in newConnections)
 				{
 					_connections.Add(conn);
 				}
-
-				// Sort connections for better display
-				//Connections = new ObservableCollection<NetworkConnectionInfo>(
-				//	_connections.OrderBy(c => c.Protocol)
-				//			   .ThenBy(c => c.RemoteAddress?.ToString() ?? "")
-				//			   .ThenBy(c => c.RemotePort));
 			}
 			catch (Exception ex)
 			{
