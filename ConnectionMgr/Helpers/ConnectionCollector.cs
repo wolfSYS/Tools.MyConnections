@@ -2,11 +2,15 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using ConnectionMgr.ExtensionMethods;
+using ConnectionMgr.Interfaces;
 using ConnectionMgr.Models;
 using ConnectionMgr.Properties;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ConnectionMgr.Helpers
 {
@@ -14,29 +18,122 @@ namespace ConnectionMgr.Helpers
 	{
 		private const int AF_INET = 2;    // IPv4
 		private const int AF_INET6 = 23;  // IPv6
+		private static ILoggerService _logger => App.Services.GetRequiredService<ILoggerService>();
 
 		/// <summary>
 		/// Enumerates every outbound TCP/UDP connection on the machine.
+		/// Host names are NOT resolved here – use <see cref="ResolveHostNamesAsync"/>
+		/// separately so that slow DNS never blocks the connection list.
 		/// </summary>
 		public static List<NetworkConnectionInfo> GetAllOutgoingConnections()
 		{
 			var result = new List<NetworkConnectionInfo>();
 
+			foreach (var conn in StreamOutgoingConnections().ToBlockingEnumerable())
+				result.Add(conn);
+
+			return result.OrderBy(con => con.ProcessPath).ToList();
+		}
+
+		/// <summary>
+		/// Streams every outbound TCP/UDP connection one by one (TCP4 → TCP6 → UDP4 → UDP6)
+		/// so that consumers can render the list while it is still being filled.
+		/// </summary>
+		public static async IAsyncEnumerable<NetworkConnectionInfo> StreamOutgoingConnections(
+			[EnumeratorCancellation] CancellationToken ct = default)
+		{
 			// ----------------------- TCP connections -----------------------
 			if (Settings.Default.CaptureTCP4)
-				result.AddRange(GetTcpConnectionsVer4());
+			{
+				foreach (var conn in GetTcpConnectionsVer4())
+				{
+					ct.ThrowIfCancellationRequested();
+					yield return conn;
+				}
+			}
 
 			if (Settings.Default.CaptureTCP6)
-				result.AddRange(GetTcpConnectionsVer6());
+			{
+				foreach (var conn in GetTcpConnectionsVer6())
+				{
+					ct.ThrowIfCancellationRequested();
+					yield return conn;
+				}
+			}
 
 			// ----------------------- UDP connections -----------------------
 			if (Settings.Default.CaptureUDP4)
-				result.AddRange(GetUdpConnectionsVer4());
+			{
+				foreach (var conn in GetUdpConnectionsVer4())
+				{
+					ct.ThrowIfCancellationRequested();
+					yield return conn;
+				}
+			}
 
 			if (Settings.Default.CaptureUDP6)
-				result.AddRange(GetUdpConnectionsVer6());
+			{
+				foreach (var conn in GetUdpConnectionsVer6())
+				{
+					ct.ThrowIfCancellationRequested();
+					yield return conn;
+				}
+			}
+		}
 
-			return result.OrderBy(con => con.ProcessPath).ToList();
+		// Upper bound for a single reverse-DNS lookup. A slow/unreachable DNS server must
+		// not stall the whole refresh cycle.
+		private static readonly TimeSpan HostNameLookupTimeout = TimeSpan.FromSeconds(2);
+
+		/// <summary>
+		/// Resolves host names for the given connections in the background and invokes
+		/// <paramref name="onResolved"/> for every successfully resolved connection.
+		/// Never blocks the caller's UI thread; on timeout the lookup is simply left
+		/// running (the 5-minute cache in <see cref="ConnectionMgr.ExtensionMethods.IpAddressExtensions"/>
+		/// will be filled afterwards).
+		/// </summary>
+		public static async Task ResolveHostNamesAsync(
+			IReadOnlyList<NetworkConnectionInfo> connections,
+			Action<NetworkConnectionInfo, string> onResolved,
+			CancellationToken ct = default)
+		{
+			var targets = connections
+				.Where(c => c.RemoteAddress is { } ra && ra.IsPublic())
+				.ToList();
+
+			await Parallel.ForEachAsync(
+				targets,
+				new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
+				async (conn, token) =>
+				{
+					try
+					{
+						// GetHostName() uses the 5-minute cache; on a cache hit it returns
+						// immediately, otherwise it performs a blocking DNS lookup (which
+						// runs here on thread-pool threads).
+						var lookup = Task.Run(() => conn.RemoteAddress!.GetHostName(), token);
+						var completed = await Task.WhenAny(lookup, Task.Delay(HostNameLookupTimeout, token));
+						if (completed == lookup)
+						{
+							var name = await lookup;
+							if (!string.IsNullOrEmpty(name))
+							{
+								_logger.Debug($"Resolved {conn.RemoteAddress} → {name}");
+								onResolved(conn, name);
+							}
+						}
+						// On timeout: leave the lookup running in the background – the cache
+						// will be filled afterwards and the next pass picks it up.
+					}
+					catch (OperationCanceledException cancEx) 
+					{
+						_logger.Error(cancEx, "ConnectionCollector::ResolveHostNamesAsync");
+					}
+					catch (Exception ex)
+					{
+						_logger.Error(ex, "ConnectionCollector::ResolveHostNamesAsync");
+					}
+				});
 		}
 
 		private static string GetProcessPath(int pid)

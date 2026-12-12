@@ -31,7 +31,7 @@ namespace ConnectionMgr.ViewModels.Pages
 		private bool _captureTCP4 = Settings.Default.CaptureTCP4;
 
 		[ObservableProperty]
-		private bool _captureTCP6 = Settings.Default.CaptureTCP4;
+		private bool _captureTCP6 = Settings.Default.CaptureTCP6;
 
 		[ObservableProperty]
 		private bool _captureUDP4 = Settings.Default.CaptureUDP4;

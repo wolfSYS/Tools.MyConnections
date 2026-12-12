@@ -1,34 +1,37 @@
 ﻿<Page
-    x:Class="ConnectionMgr.Views.Pages.ConnectionsPage"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:local="clr-namespace:ConnectionMgr.Views.Pages"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+	x:Class="ConnectionMgr.Views.Pages.ConnectionsPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:conv="clr-namespace:ConnectionMgr.Converters"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:local="clr-namespace:ConnectionMgr.Views.Pages"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:models="clr-namespace:ConnectionMgr.Models"
-    Title="DashboardPage"
-    d:DataContext="{d:DesignInstance local:ConnectionsPage,
-                                     IsDesignTimeCreatable=False}"
-    d:DesignHeight="450"
-    d:DesignWidth="800"
-    ui:Design.Background="{DynamicResource ApplicationBackgroundBrush}"
-    ui:Design.Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+	xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+	Title="DashboardPage"
+	d:DataContext="{d:DesignInstance local:ConnectionsPage,
+	                                 IsDesignTimeCreatable=False}"
+	d:DesignHeight="450"
+	d:DesignWidth="800"
+	ui:Design.Background="{DynamicResource ApplicationBackgroundBrush}"
+	ui:Design.Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+	Foreground="{DynamicResource TextFillColorPrimaryBrush}"
 	ScrollViewer.CanContentScroll="False"
-    mc:Ignorable="d">
+	mc:Ignorable="d">
 	<Page.Resources>
 		<conv:ProcessPathToIconConverter x:Key="ExeIconConverter" />
-		<conv:PublicIpToFontWeightBoldConverter x:Key="PublicIpAdrToBold"/>
-		<BooleanToVisibilityConverter x:Key="BoolToVis"/>
+		<conv:PublicIpToFontWeightBoldConverter x:Key="PublicIpAdrToBold" />
+		<BooleanToVisibilityConverter x:Key="BoolToVis" />
 
 		<DrawingImage x:Key="GrayCirclePlaceholder">
 			<DrawingImage.Drawing>
 				<DrawingGroup>
 					<GeometryDrawing Brush="Gray">
 						<GeometryDrawing.Geometry>
-							<EllipseGeometry Center="16,16" RadiusX="16" RadiusY="16" />
+							<EllipseGeometry
+								Center="16,16"
+								RadiusX="16"
+								RadiusY="16" />
 						</GeometryDrawing.Geometry>
 					</GeometryDrawing>
 				</DrawingGroup>
@@ -47,88 +50,106 @@
 			<ColumnDefinition Width="Auto" />
 		</Grid.ColumnDefinitions>
 
-		<!--- Pseudo-Menu -->
-		<StackPanel Grid.Row="0"
-					Grid.Column="0" Grid.ColumnSpan="1"
-					Orientation="Horizontal">
-			<ui:Button Content="Refresh"
-					   ToolTip="Refresh the List of Connections"
-					   Command="{Binding ViewModel.RefreshConnectionCommand}"
-					   Icon="{ui:SymbolIcon ArrowClockwise24}" />
-			<ui:Button Content="AI Overview"
-					   ToolTip="Show details for the current selected connection"
-					   Command="{Binding ViewModel.ShowDetailsCommand}"
-					   CommandParameter="{Binding ViewModel.CurrentSelection}"
-					   Margin="4,0,0,0"
-					   Icon="{ui:SymbolIcon DocumentText24}" />
-			<ui:DropDownButton Content="Block" 
-							   Icon="{ui:SymbolIcon Fire24}"
-							   Command="{Binding ViewModel.FirewallDummyCommand}"
-							   CommandParameter="{Binding ViewModel.CurrentSelection}"
-							   Margin="4,0,0,0">
+		<!--  - Pseudo-Menu  -->
+		<StackPanel
+			Grid.Row="0"
+			Grid.Column="0"
+			Grid.ColumnSpan="1"
+			Orientation="Horizontal">
+			<ui:Button
+				Command="{Binding ViewModel.RefreshConnectionCommand}"
+				Content="Refresh"
+				Icon="{ui:SymbolIcon ArrowClockwise24}"
+				ToolTip="Refresh the List of Connections" />
+			<ui:Button
+				Margin="4,0,0,0"
+				Command="{Binding ViewModel.ShowDetailsCommand}"
+				CommandParameter="{Binding ViewModel.CurrentSelection}"
+				Content="AI Overview"
+				Icon="{ui:SymbolIcon DocumentText24}"
+				ToolTip="Show details for the current selected connection" />
+			<ui:DropDownButton
+				Margin="4,0,0,0"
+				Command="{Binding ViewModel.FirewallDummyCommand}"
+				CommandParameter="{Binding ViewModel.CurrentSelection}"
+				Content="Block"
+				Icon="{ui:SymbolIcon Fire24}">
 				<ui:DropDownButton.Flyout>
 					<ContextMenu>
-						<MenuItem Header="Block connection to domain name via hosts entry" 
-								  Icon="{ui:SymbolIcon Fire24}"
-								  Command="{Binding ViewModel.BlockViaHostFileCommand}"
-								  CommandParameter="{Binding ViewModel.CurrentSelection}" />
+						<MenuItem
+							Command="{Binding ViewModel.BlockViaHostFileCommand}"
+							CommandParameter="{Binding ViewModel.CurrentSelection}"
+							Header="Block connection to domain name via hosts entry"
+							Icon="{ui:SymbolIcon Fire24}" />
 						<Separator />
-						<MenuItem Header="Windows Firewall: Block entire Process" 
-								  Icon="{ui:SymbolIcon ShareScreenStop24}"
-								  Command="{Binding ViewModel.FirewallBlockProcessCommand}"
-								  CommandParameter="{Binding ViewModel.CurrentSelection}" />
-						<MenuItem Header="Windows Firewall: Block local Port" 
-								  Icon="{ui:SymbolIcon CloudDismiss24}"
-								  Command="{Binding ViewModel.FirewallBlockPortCommand}"
-								  CommandParameter="{Binding ViewModel.CurrentSelection}" />
+						<MenuItem
+							Command="{Binding ViewModel.FirewallBlockProcessCommand}"
+							CommandParameter="{Binding ViewModel.CurrentSelection}"
+							Header="Windows Firewall: Block entire Process"
+							Icon="{ui:SymbolIcon ShareScreenStop24}" />
+						<MenuItem
+							Command="{Binding ViewModel.FirewallBlockPortCommand}"
+							CommandParameter="{Binding ViewModel.CurrentSelection}"
+							Header="Windows Firewall: Block local Port"
+							Icon="{ui:SymbolIcon CloudDismiss24}" />
 					</ContextMenu>
 				</ui:DropDownButton.Flyout>
 			</ui:DropDownButton>
-			<ui:Button Content="End Process"
-					   ToolTip="Kill all Processes for the selected executeable"
-					   Command="{Binding ViewModel.KillProcessCommand}"
-					   CommandParameter="{Binding ViewModel.CurrentSelection}"
-					   Margin="4,0,0,0"
-					   Icon="{ui:SymbolIcon RecordStop24}" />
-			<ui:ProgressRing IsIndeterminate="True"
-							 Height="28" Width="28"
-							 Margin="36,0,0,0"
-							 Visibility="{Binding ViewModel.ShowProgress, Converter={StaticResource BoolToVis}}" />
+			<ui:Button
+				Margin="4,0,0,0"
+				Command="{Binding ViewModel.KillProcessCommand}"
+				CommandParameter="{Binding ViewModel.CurrentSelection}"
+				Content="End Process"
+				Icon="{ui:SymbolIcon RecordStop24}"
+				ToolTip="Kill all Processes for the selected executeable" />
+			<ui:ProgressRing
+				Width="28"
+				Height="28"
+				Margin="36,0,0,0"
+				IsIndeterminate="True"
+				Visibility="{Binding ViewModel.ShowProgress, Converter={StaticResource BoolToVis}}" />
 		</StackPanel>
 
-		<ui:ListView Grid.Row="1"
-					 Grid.Column="0" Grid.ColumnSpan="1"
-					 HorizontalAlignment="Stretch"
-					 VerticalAlignment="Stretch"
-					 Width="Auto"
-					 Margin="0,12,0,0"
-					 ItemsSource="{Binding ViewModel.Connections, Mode=OneWay}"
-					 SelectedItem="{Binding ViewModel.CurrentSelection, Mode=TwoWay}"
-					 SelectionMode="Single">
+		<ui:ListView
+			Grid.Row="1"
+			Grid.Column="0"
+			Grid.ColumnSpan="1"
+			Width="Auto"
+			Margin="0,12,0,0"
+			HorizontalAlignment="Stretch"
+			VerticalAlignment="Stretch"
+			ItemsSource="{Binding ViewModel.Connections, Mode=OneWay}"
+			SelectedItem="{Binding ViewModel.CurrentSelection, Mode=TwoWay}"
+			SelectionMode="Single">
 			<ui:ListView.ContextMenu>
 				<ContextMenu>
-					<MenuItem Header="Details" 
-						  Icon="{ui:SymbolIcon DocumentText24}"
-						  Command="{Binding ViewModel.ShowDetailsCommand}"
-						  CommandParameter="{Binding ViewModel.CurrentSelection}" />
-					<MenuItem Header="End Process" 
-						  Icon="{ui:SymbolIcon RecordStop24}"
-						  Command="{Binding ViewModel.KillProcessCommand}"
-						  CommandParameter="{Binding ViewModel.CurrentSelection}" />
+					<MenuItem
+						Command="{Binding ViewModel.ShowDetailsCommand}"
+						CommandParameter="{Binding ViewModel.CurrentSelection}"
+						Header="AI Overview"
+						Icon="{ui:SymbolIcon DocumentText24}" />
+					<MenuItem
+						Command="{Binding ViewModel.KillProcessCommand}"
+						CommandParameter="{Binding ViewModel.CurrentSelection}"
+						Header="End Process"
+						Icon="{ui:SymbolIcon RecordStop24}" />
 					<Separator />
-					<MenuItem Header="Block connection to IP via hosts entry" 
-						  Icon="{ui:SymbolIcon Fire24}"
-						  Command="{Binding ViewModel.BlockViaHostFileCommand}"
-						  CommandParameter="{Binding ViewModel.CurrentSelection}" />
+					<MenuItem
+						Command="{Binding ViewModel.BlockViaHostFileCommand}"
+						CommandParameter="{Binding ViewModel.CurrentSelection}"
+						Header="Block connection to IP via hosts entry"
+						Icon="{ui:SymbolIcon Fire24}" />
 					<Separator />
-					<MenuItem Header="Windows Firewall: Block entire Process" 
-						  Icon="{ui:SymbolIcon ShareScreenStop24}"
-						  Command="{Binding ViewModel.FirewallBlockProcessCommand}"
-						  CommandParameter="{Binding ViewModel.CurrentSelection}" />
-					<MenuItem Header="Windows Firewall: Block local Port" 
-						  Icon="{ui:SymbolIcon CloudDismiss24}"
-						  Command="{Binding ViewModel.FirewallBlockPortCommand}"
-						  CommandParameter="{Binding ViewModel.CurrentSelection}" />
+					<MenuItem
+						Command="{Binding ViewModel.FirewallBlockProcessCommand}"
+						CommandParameter="{Binding ViewModel.CurrentSelection}"
+						Header="Windows Firewall: Block entire Process"
+						Icon="{ui:SymbolIcon ShareScreenStop24}" />
+					<MenuItem
+						Command="{Binding ViewModel.FirewallBlockPortCommand}"
+						CommandParameter="{Binding ViewModel.CurrentSelection}"
+						Header="Windows Firewall: Block local Port"
+						Icon="{ui:SymbolIcon CloudDismiss24}" />
 				</ContextMenu>
 			</ui:ListView.ContextMenu>
 			<ui:ListView.ItemTemplate>
@@ -144,62 +165,74 @@
 							<ColumnDefinition Width="2*" />
 							<ColumnDefinition Width="*" />
 						</Grid.ColumnDefinitions>
-						<!-- Image that shows the real exe icon -->
-						<Image Width="32" Height="32" Margin="0,8,0,0" Grid.RowSpan="2"
-							   Source="{Binding ProcessPath, Converter={StaticResource ExeIconConverter},
-											TargetNullValue={StaticResource GrayCirclePlaceholder},
-											FallbackValue={StaticResource GrayCirclePlaceholder}}"
-							   VerticalAlignment="Center" HorizontalAlignment="Center" />
-						<!-- Full process path -->
-						<TextBlock Grid.Row="0"
-								   Grid.Column="1" Grid.ColumnSpan="4"
-								   Margin="12,12,0,0"
-								   FontWeight="Bold"
-								   HorizontalAlignment="Stretch"
-								   TextTrimming="CharacterEllipsis"
-								   Text="{Binding NormalizedProcessPath, Mode=OneWay}" />
-						<!-- remote IP & port -->
-						<StackPanel Grid.Row="1"
-									Grid.Column="1"
-									Margin="12,6,0,0"
-									Orientation="Horizontal">
-							<TextBlock VerticalAlignment="Center"
-									   FontSize="11"
-									   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-									   Text="Remote Socket:" />
-							<TextBlock Margin="8,0,0,0"
-									   FontSize="14"
-									   FontWeight="{Binding RemoteAddress, Converter={StaticResource PublicIpAdrToBold}}"
-									   HorizontalAlignment="Left"
-									   VerticalAlignment="Center"
-									   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-									   Text="{Binding RemoteConnection, Mode=OneWay}" />
+						<!--  Image that shows the real exe icon  -->
+						<Image
+							Grid.RowSpan="2"
+							Width="32"
+							Height="32"
+							Margin="0,8,0,0"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							Source="{Binding ProcessPath, Converter={StaticResource ExeIconConverter}, TargetNullValue={StaticResource GrayCirclePlaceholder}, FallbackValue={StaticResource GrayCirclePlaceholder}}" />
+						<!--  Full process path  -->
+						<TextBlock
+							Grid.Row="0"
+							Grid.Column="1"
+							Grid.ColumnSpan="4"
+							Margin="12,12,0,0"
+							HorizontalAlignment="Stretch"
+							FontWeight="Bold"
+							Text="{Binding NormalizedProcessPath, Mode=OneWay}"
+							TextTrimming="CharacterEllipsis" />
+						<!--  remote IP & port  -->
+						<StackPanel
+							Grid.Row="1"
+							Grid.Column="1"
+							Margin="12,6,0,0"
+							Orientation="Horizontal">
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="11"
+								Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+								Text="Remote Socket:" />
+							<TextBlock
+								Margin="8,0,0,0"
+								HorizontalAlignment="Left"
+								VerticalAlignment="Center"
+								FontSize="14"
+								FontWeight="{Binding RemoteAddress, Converter={StaticResource PublicIpAdrToBold}}"
+								Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+								Text="{Binding RemoteConnection, Mode=OneWay}" />
 						</StackPanel>
-						<!-- local IP & port -->
-						<StackPanel Grid.Row="1"
-									Grid.Column="2"
-									Margin="0,6,0,0"
-									VerticalAlignment="Center"
-									Orientation="Horizontal">
-							<TextBlock VerticalAlignment="Center"
-									   FontSize="11"
-									   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-									   Text="Local:" />
-							<TextBlock Margin="8,0,0,0"
-									   FontSize="14"
-									   HorizontalAlignment="Left"
-									   VerticalAlignment="Center"
-									   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-									   Text="{Binding LocalConnection, Mode=OneWay}" />
+						<!--  local IP & port  -->
+						<StackPanel
+							Grid.Row="1"
+							Grid.Column="2"
+							Margin="0,6,0,0"
+							VerticalAlignment="Center"
+							Orientation="Horizontal">
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="11"
+								Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+								Text="Local:" />
+							<TextBlock
+								Margin="8,0,0,0"
+								HorizontalAlignment="Left"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+								Text="{Binding LocalConnection, Mode=OneWay}" />
 						</StackPanel>
-						<!-- protocoll & state -->
-						<TextBlock Grid.Row="3"
-								   Grid.Column="3"
-								   Margin="0,6,12,0"
-								   HorizontalAlignment="Right"
-								   VerticalAlignment="Center"
-								   Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-								   Text="{Binding StateProtInfo, Mode=OneWay}" />
+						<!--  protocoll & state  -->
+						<TextBlock
+							Grid.Row="3"
+							Grid.Column="3"
+							Margin="0,6,12,0"
+							HorizontalAlignment="Right"
+							VerticalAlignment="Center"
+							Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+							Text="{Binding StateProtInfo, Mode=OneWay}" />
 					</Grid>
 				</DataTemplate>
 			</ui:ListView.ItemTemplate>

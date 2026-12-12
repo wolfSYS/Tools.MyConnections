@@ -53,9 +53,12 @@ namespace ConnectionMgr
 				// Service containing navigation, same as INavigationWindow... but without window
 				services.AddSingleton<INavigationService, NavigationService>();
 
-				// add ConnectionCollector as a hosted service to run in the background
-				services.AddHostedService<BackgroundConnectionService>();
-				services.AddSingleton<BackgroundConnectionService>();
+				// add ConnectionCollector as a hosted service to run in the background.
+					// Register as singleton FIRST, then expose the same instance as IHostedService.
+					// (AddHostedService<T>() would create a second, separate instance that the VM
+					//  never sees – events raised on it would have no subscribers.)
+					services.AddSingleton<BackgroundConnectionService>();
+					services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<BackgroundConnectionService>());
 
 				// Main window with navigation
 				services.AddSingleton<INavigationWindow, MainWindow>();

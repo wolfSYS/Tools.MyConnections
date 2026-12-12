@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 
@@ -84,6 +85,11 @@ namespace ConnectionMgr.ExtensionMethods
 			return true;
 		}
 
+		// Cache for reverse DNS lookups. DNS lookups are slow (seconds) and must never
+		// be repeated for the same address – especially not from the UI thread.
+		private static readonly ConcurrentDictionary<string, (string Name, DateTime Expiry)> HostNameCache = new();
+		private static readonly TimeSpan HostNameCacheDuration = TimeSpan.FromMinutes(5);
+
 		/// <summary>
 		/// Get's the host name for the given IP Adr
 		/// </summary>
@@ -98,17 +104,24 @@ namespace ConnectionMgr.ExtensionMethods
 				else
 					return "::1";
 			}
-			else
+
+			string key = ip.ToString();
+
+			// Serve repeated lookups from the cache instead of hitting DNS again.
+			if (HostNameCache.TryGetValue(key, out var cached) && cached.Expiry > DateTime.UtcNow)
+				return cached.Name;
+
+			try
 			{
-				try
-				{
-					IPHostEntry hostEntry = Dns.GetHostEntry(ip);
-					return hostEntry.HostName;
-				}
-				catch (Exception e) 
-				{
-					return ip.ToString();
-				}
+				IPHostEntry hostEntry = Dns.GetHostEntry(ip);
+				HostNameCache[key] = (hostEntry.HostName, DateTime.UtcNow + HostNameCacheDuration);
+				return hostEntry.HostName;
+			}
+			catch
+			{
+				// Cache the fallback as well so unreachable hosts are not queried over and over.
+				HostNameCache[key] = (ip.ToString(), DateTime.UtcNow + HostNameCacheDuration);
+				return ip.ToString();
 			}
 		}
 	}

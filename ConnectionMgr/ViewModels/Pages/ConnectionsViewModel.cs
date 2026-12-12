@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Management;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -63,19 +65,27 @@ namespace ConnectionMgr.ViewModels.Pages
 
 		private async void LoadInitialData()
 		{
+			_logger.Debug("ConnectionsVM::LoadInitialData");
+
 			// Get initial data from service
 			var initialData = _backgroundService.GetCurrentConnections();
-			UpdateConnections(initialData);
+			ApplyConnections(initialData);
+
+			// The list is populated immediately – hide the progress ring.
+			await SetProgressAsync(false);
 		}
 
 		public override Task OnNavigatedFromAsync()
 		{
+			_logger.Debug("ConnectionsVM::OnNavigatedFromAsync - unsubscribing");
 			CurrentSelection = null;
 			Connections.Clear();
 
-			// Unsubscribe & cancel background collector to prevent memory leaks
-			_backgroundService.OnConnectionsUpdated -= BackgroundService_OnConnectionsUpdated;
-			_backgroundService.StopAsync(CancellationToken.None);
+			// Unsubscribe to prevent memory leaks. The background service is owned by the
+			// host and keeps running – it must not be stopped/started from the page.
+			_backgroundService.OnConnectionAdded -= BackgroundService_OnConnectionAdded;
+			_backgroundService.OnCollectionCompleted -= BackgroundService_OnCollectionCompleted;
+			_backgroundService.OnHostNameResolved -= BackgroundService_OnHostNameResolved;
 			_isInitialized = false;
 
 			return Task.CompletedTask;
@@ -83,50 +93,123 @@ namespace ConnectionMgr.ViewModels.Pages
 
 		public override Task OnNavigatedToAsync()
 		{
+			_logger.Debug("ConnectionsVM::OnNavigatedToAsync");
 			if (!_isInitialized)
 			{
 				LoadInitialData();
 
-				if (_backgroundService is IHostedService hostedService)
-				{
-					// manually start the hosted service if it hasn't been started yet
-					hostedService.StartAsync(CancellationToken.None);
-				}
+				// Subscribe to events of background service
+				_backgroundService.OnConnectionAdded += BackgroundService_OnConnectionAdded;
+				_backgroundService.OnCollectionCompleted += BackgroundService_OnCollectionCompleted;
+				_backgroundService.OnHostNameResolved += BackgroundService_OnHostNameResolved;
 
-				// Subscribe to event of background service
-				_backgroundService.OnConnectionsUpdated += BackgroundService_OnConnectionsUpdated;
+				_isInitialized = true;
 			}
 			return Task.CompletedTask;
 		}
 
-		private void BackgroundService_OnConnectionsUpdated(object sender, List<NetworkConnectionInfo> newConnections)
+		private void BackgroundService_OnConnectionAdded(object sender, NetworkConnectionInfo conn)
 		{
 			// run it on the UI thread
 			try
 			{
 				Application.Current.Dispatcher.BeginInvoke(() =>
 				{
-					UpdateConnections(newConnections);
+					// Add-only: the list grows item by item while streaming. Removal of
+					// vanished items happens in OnCollectionCompleted (full diff).
+					if (!_connections.Any(c => ConnectionKey(c) == ConnectionKey(conn)))
+						_connections.Add(conn);
 				});
 			}
-			catch (Exception ex) 
+			catch (Exception ex)
 			{
-				_logger.Error(ex, "ConnectionsVM::BackgroundService_OnConnectionsUpdated");
+				_logger.Error(ex, "ConnectionsVM::BackgroundService_OnConnectionAdded");
 				ShowError(ex);
 			}
 		}
 
-		private void UpdateConnections(List<NetworkConnectionInfo> newConnections)
+		private void BackgroundService_OnCollectionCompleted(object sender, List<NetworkConnectionInfo> finalConnections)
 		{
-			// Use Dispatcher to update UI on the correct thread
-			Application.Current.Dispatcher.Invoke(() =>
+			// run it on the UI thread
+			try
 			{
-				_connections.Clear();
-				foreach (var conn in newConnections)
+				Application.Current.Dispatcher.BeginInvoke(() =>
+				{
+					// Remove items that are no longer part of the latest batch.
+					ApplyConnections(finalConnections);
+				});
+			}
+			catch (Exception ex)
+			{
+				_logger.Error(ex, "ConnectionsVM::BackgroundService_OnCollectionCompleted");
+				ShowError(ex);
+			}
+		}
+
+		private void BackgroundService_OnHostNameResolved(object sender, (NetworkConnectionInfo Connection, string HostName) e)
+		{
+			// The event is raised on a background thread – dispatch to the UI thread.
+			try
+			{
+				_logger.Debug($"OnHostNameResolved event fired: {e.Connection.RemoteAddress} → {e.HostName}");
+				Application.Current.Dispatcher.BeginInvoke(() =>
+				{
+					// The collector creates new objects on every poll, so the resolved
+					// object is usually NOT the one displayed in the list. Match by
+					// connection key instead of reference equality and update the item
+					// that is actually shown.
+					var key = ConnectionKey(e.Connection);
+					var existing = _connections.FirstOrDefault(c => ConnectionKey(c) == key);
+					_logger.Debug($"OnHostNameResolved dispatch: key={key}, listCount={_connections.Count}, match={(existing != null ? "FOUND" : "NOT FOUND")}");
+					if (existing != null)
+						existing.RemoteHostName = e.HostName;   // Setter -> PropertyChanged -> UI
+				});
+			}
+			catch (Exception ex)
+			{
+				_logger.Error(ex, "ConnectionsVM::BackgroundService_OnHostNameResolved");
+				ShowError(ex);
+			}
+		}
+
+		/// <summary>
+		/// Identity key of a connection – the collector creates new objects on every poll,
+		/// so reference equality cannot be used.
+		/// </summary>
+		private static string ConnectionKey(NetworkConnectionInfo c)
+			=> $"{c.Protocol}|{c.LocalAddress}|{c.LocalPort}|{c.RemoteAddress}|{c.RemotePort}";
+
+		/// <summary>
+		/// Diff-based incremental update: adds new items, removes vanished ones and keeps
+		/// existing items untouched (no flickering, resolved host names are preserved).
+		/// Must be called on the UI thread.
+		/// </summary>
+		private void ApplyConnections(IReadOnlyList<NetworkConnectionInfo> newConnections)
+		{
+			var newKeys = new HashSet<string>(newConnections.Select(ConnectionKey));
+			var existingKeys = new HashSet<string>(_connections.Select(ConnectionKey));
+
+			for (int i = _connections.Count - 1; i >= 0; i--)
+			{
+				if (!newKeys.Contains(ConnectionKey(_connections[i])))
+					_connections.RemoveAt(i);
+			}
+
+			foreach (var conn in newConnections)
+			{
+				if (!existingKeys.Contains(ConnectionKey(conn)))
 				{
 					_connections.Add(conn);
 				}
-			});
+				else
+				{
+					// The connection is already displayed (older object). Carry over an
+					// already-resolved host name so the new batch object stays consistent.
+					var existingItem = _connections.FirstOrDefault(c => ConnectionKey(c) == ConnectionKey(conn));
+					if (existingItem != null && existingItem.HasResolvedHostName)
+						conn.RemoteHostName = existingItem.RemoteHostName;
+				}
+			}
 		}
 
 		[RelayCommand(CanExecute = nameof(CanBlockViaHostFile))]
@@ -139,7 +222,9 @@ namespace ConnectionMgr.ViewModels.Pages
 					return false;
 				else
 				{
-					var na = info.RemoteAddress?.GetHostName();
+					// RemoteHostName is pre-resolved by the background service – never call
+					// GetHostName() here (it would block the UI thread on a DNS lookup).
+					var na = info.RemoteHostName;
 					foreach (var entry in hostFileEntries)
 					{
 						if (string.IsNullOrEmpty(entry.Trim()))
@@ -192,15 +277,14 @@ namespace ConnectionMgr.ViewModels.Pages
 		{
 			if (info != null)
 			{
-				if (info.RemoteAddress != null)
-				{
-					var na = info.RemoteAddress.GetHostName();
-					if (!string.IsNullOrEmpty(na) &&
-						na != info.RemoteAddress.ToString() &&
-						na != "::1" && 
-						na != "127.0.0.1")
-							return true;
-				}
+				// RemoteHostName is pre-resolved by the background service (falls back to
+				// the IP address) – never call GetHostName() here (blocking DNS on UI thread).
+				var na = info.RemoteHostName;
+				if (!string.IsNullOrEmpty(na) &&
+					na != info.RemoteAddress?.ToString() &&
+					na != "::1" &&
+					na != "127.0.0.1")
+						return true;
 			}
 
 			return false;
@@ -531,33 +615,18 @@ namespace ConnectionMgr.ViewModels.Pages
 			await SetProgressAsync(true);
 			try
 			{
+				_logger.Debug("ConnectionsVM::RefreshConnectionsAsync");
+
 				CurrentSelection = null;
 				OnPropertyChanged(nameof(CurrentSelection));
-				Connections.Clear();
 
 				// Run the enumeration on a thread pool thread – the API is blocking
-				//var conns = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections());
+				// (process/module lookups can take seconds). Host names are NOT resolved
+				// here; the background service resolves them incrementally.
+				var newConnections = await Task.Run(() => ConnectionCollector.GetAllOutgoingConnections());
 
-				var conns = ConnectionCollector.GetAllOutgoingConnections();
-
-				//await SetProgressAsync(true);
-				//foreach (var c in conns)
-				//	Connections.Add(c);
-
-				// Get fresh connection data
-				var newConnections = ConnectionCollector.GetAllOutgoingConnections();
-
-				// Update the collection (this should trigger UI updates if bound)
-				foreach (var conn in newConnections)
-				{
-					_connections.Add(conn);
-				}
-
-				// Sort connections for better display
-				//Connections = new ObservableCollection<NetworkConnectionInfo>(
-				//	_connections.OrderBy(c => c.Protocol)
-				//			   .ThenBy(c => c.RemoteAddress?.ToString() ?? "")
-				//			   .ThenBy(c => c.RemotePort));
+				// Diff-based update – existing rows stay in place (no flickering).
+				ApplyConnections(newConnections);
 			}
 			catch (Exception ex)
 			{

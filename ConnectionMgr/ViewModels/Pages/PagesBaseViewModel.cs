@@ -97,6 +97,8 @@ namespace ConnectionMgr.ViewModels
 				ControlAppearance.Danger,
 				new SymbolIcon(SymbolRegular.ErrorCircle24),
 				TimeSpan.FromSeconds(8));
+
+			_logger.Error(ex, ex.Source ?? "source: unknown");
 		}
 
 		/// <summary>
