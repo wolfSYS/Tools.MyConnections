@@ -33,7 +33,7 @@
       <Value Profile="(Default)">NOT-NEEDED-FOR-OLLAMA</Value>
     </Setting>
     <Setting Name="LastKnownAppVersion" Type="System.String" Scope="User">
-      <Value Profile="(Default)">1.0.1.17</Value>
+      <Value Profile="(Default)">1.0.1.18</Value>
     </Setting>
     <Setting Name="MainWindowX" Type="System.Double" Scope="User">
       <Value Profile="(Default)">-1</Value>

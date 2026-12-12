@@ -3,7 +3,7 @@
 ; Non-commercial use only
 
 #define MyAppName "Connection Manager"
-#define MyAppVersion "1.0.1.17"
+#define MyAppVersion "1.0.1.18"
 #define MyAppPublisher "wolfSYS.net"
 #define MyAppURL "https://www.wolfsys.net/"
 #define MyAppExeName "ConnectionMgr.exe"
