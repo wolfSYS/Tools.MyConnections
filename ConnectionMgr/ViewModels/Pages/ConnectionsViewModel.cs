@@ -77,6 +77,7 @@ namespace ConnectionMgr.ViewModels.Pages
 
 		public override Task OnNavigatedFromAsync()
 		{
+			_logger.Debug("ConnectionsVM::OnNavigatedFromAsync - unsubscribing");
 			CurrentSelection = null;
 			Connections.Clear();
 
@@ -150,13 +151,16 @@ namespace ConnectionMgr.ViewModels.Pages
 			// The event is raised on a background thread – dispatch to the UI thread.
 			try
 			{
+				_logger.Debug($"OnHostNameResolved event fired: {e.Connection.RemoteAddress} → {e.HostName}");
 				Application.Current.Dispatcher.BeginInvoke(() =>
 				{
 					// The collector creates new objects on every poll, so the resolved
 					// object is usually NOT the one displayed in the list. Match by
 					// connection key instead of reference equality and update the item
 					// that is actually shown.
-					var existing = _connections.FirstOrDefault(c => ConnectionKey(c) == ConnectionKey(e.Connection));
+					var key = ConnectionKey(e.Connection);
+					var existing = _connections.FirstOrDefault(c => ConnectionKey(c) == key);
+					_logger.Debug($"OnHostNameResolved dispatch: key={key}, listCount={_connections.Count}, match={(existing != null ? "FOUND" : "NOT FOUND")}");
 					if (existing != null)
 						existing.RemoteHostName = e.HostName;   // Setter -> PropertyChanged -> UI
 				});

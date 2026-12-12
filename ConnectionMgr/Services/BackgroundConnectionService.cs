@@ -67,7 +67,11 @@ namespace ConnectionMgr.Services
 					// never blocks on DNS. The 5-minute cache prevents repeated lookups.
 					_ = ConnectionCollector.ResolveHostNamesAsync(
 						batch,
-						(conn, name) => OnHostNameResolved?.Invoke(this, (conn, name)),
+						(conn, name) =>
+						{
+							_logger.LogDebug($"Service raising OnHostNameResolved: {conn.RemoteAddress} → {name}, subscribers={OnHostNameResolved?.GetInvocationList().Length ?? 0}");
+							OnHostNameResolved?.Invoke(this, (conn, name));
+						},
 						resolveToken);
 				}
 				catch (OperationCanceledException)
